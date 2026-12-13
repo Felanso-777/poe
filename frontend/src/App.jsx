@@ -5,6 +5,7 @@ import AppShell from "./components/AppShell";
 import Overview from "./pages/Overview";
 import SessionHistoryPage from "./pages/SessionHistory";
 import SessionDetails from "./pages/SessionDetails";
+import CertificatePage from "./pages/CertificatePage";
 import Verify from "./pages/Verify";
 import Profile from "./pages/Profile";
 import Login from "./pages/Login";
@@ -39,6 +40,7 @@ export const router = createBrowserRouter([
       { path: "/", element: <ProtectedRoute element={<Overview />} /> },
       { path: "/history", element: <ProtectedRoute element={<SessionHistoryPage />} /> },
       { path: "/sessions/:id", element: <ProtectedRoute element={<SessionDetails />} /> },
+      { path: "/certificate/:id", element: <CertificatePage /> },
       { path: "/verify", element: <ProtectedRoute element={<Verify />} /> },
       { path: "/profile", element: <ProtectedRoute element={<Profile />} /> },
     ],

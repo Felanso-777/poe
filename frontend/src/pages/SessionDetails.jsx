@@ -65,6 +65,12 @@ export default function SessionDetails() {
         <Link to="/history" className="text-sm font-medium text-poe-700 hover:underline">Back to history</Link>
         <h1 className="mt-3 text-3xl font-semibold tracking-tight">Session details</h1>
         <p className="mt-2 break-all font-mono text-sm text-slate-600">{sessionId}</p>
+        <Link
+          to={`/certificate/${encodeURIComponent(sessionId)}`}
+          className="mt-4 inline-block bg-ink text-white px-5 py-2 rounded-lg font-semibold hover:bg-slate-800 transition shadow-sm"
+        >
+          Download Certificate PDF
+        </Link>
       </header>
 
       <Gate loading={loading} error={error} status={status} onRetry={() => setTick((t) => t + 1)}>
