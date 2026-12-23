@@ -46,7 +46,17 @@ export default function Certificate({ session }) {
   }, [session]);
 
   const displayId = session.id || session.sessionId || "";
-  const shortId = displayId.length > 14 ? displayId.slice(0, 14) + "…" : displayId;
+
+  // Grade bands mirror analysis/scorer.py (A >= 80, B >= 65, C >= 50, D >= 35).
+  const gradeFromScore = (score) => {
+    if (score == null) return null;
+    if (score >= 80) return "A";
+    if (score >= 65) return "B";
+    if (score >= 50) return "C";
+    if (score >= 35) return "D";
+    return "F";
+  };
+  const grade = session.grade ?? gradeFromScore(session.score);
 
   const formatTs = (ts) => {
     if (!ts) return "—";
@@ -127,8 +137,8 @@ export default function Certificate({ session }) {
             </tr>
             <tr className="border-b border-black/30">
               <td className="py-4 w-1/3 font-semibold text-black">Grade</td>
-              <td className="py-4 font-bold text-black" style={{ color: gradeColor(session.grade) }}>
-                {session.grade ?? "—"}
+              <td className="py-4 font-bold text-black" style={{ color: gradeColor(grade) }}>
+                {grade ?? "—"}
               </td>
             </tr>
             <tr className="border-b border-black/30">

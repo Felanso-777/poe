@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { useBlockchain } from "../context/BlockchainContext";
-import Gate from "../components/Gate";
 import LoadingSpinner from "../components/LoadingSpinner";
 import Certificate from "../components/Certificate";
 
@@ -35,7 +34,8 @@ export default function CertificatePage() {
         .getSession(sessionId)
         .then((record) => {
           if (cancelled) return;
-          setSession(record);
+          // Keep the human-readable session UUID for display and the PDF filename.
+          setSession({ ...record, id: sessionId });
           setLoading(false);
         })
         .catch(() => {

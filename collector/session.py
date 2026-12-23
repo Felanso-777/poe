@@ -179,6 +179,32 @@ class SessionManager:
             )
         self._storage.append(event, session.storage_path)
 
+    def append_events(self, batch: list[PoEEvent], session_id: str) -> None:
+        """
+        Persist a batch of events to the given session's JSONL file.
+
+        The session must exist and be running.  Raises SessionError otherwise.
+        """
+        session = self._get(session_id)
+        if not session.is_running:
+            raise SessionError(
+                f"Cannot append events: session {session_id!r} is not running."
+            )
+        self._storage.append_batch(batch, session.storage_path)
+
+    def storage_path_for(self, session_id: str) -> Path:
+        """
+        Return the JSONL storage path for *session_id*.
+
+        Raises SessionError if the session is unknown.
+        """
+        session = self._get(session_id)
+        if session.storage_path is None:
+            raise SessionError(
+                f"Session {session_id!r} has no storage path assigned."
+            )
+        return session.storage_path
+
     def get_session(self, session_id: str) -> Session:
         """Return the Session for *session_id*.  Raises SessionError if unknown."""
         return self._get(session_id)

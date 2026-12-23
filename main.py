@@ -100,9 +100,7 @@ def cmd_demo(_args: argparse.Namespace) -> None:
     batcher = EventBatcher(
         max_size=10,
         max_age_seconds=30.0,
-        on_flush=lambda batch: manager._storage.append_batch(
-            batch, session.storage_path
-        ),
+        on_flush=lambda batch: manager.append_events(batch, sid),
     )
 
     collector = MockCollector(session_id=sid, batcher=batcher, seed=42)
@@ -113,7 +111,7 @@ def cmd_demo(_args: argparse.Namespace) -> None:
 
     remaining = collector.stop()
     if remaining:
-        manager._storage.append_batch(remaining, session.storage_path)
+        manager.append_events(remaining, sid)
 
     manager.stop_session(sid)
     logger.info("Session stopped.")
@@ -144,9 +142,7 @@ def cmd_run(args: argparse.Namespace) -> None:
     batcher = EventBatcher(
         max_size=batch_size,
         max_age_seconds=max(duration / 3, 1.0),
-        on_flush=lambda batch: manager._storage.append_batch(
-            batch, session.storage_path
-        ),
+        on_flush=lambda batch: manager.append_events(batch, sid),
     )
 
     collector = MockCollector(session_id=sid, batcher=batcher)
@@ -157,7 +153,7 @@ def cmd_run(args: argparse.Namespace) -> None:
 
     remaining = collector.stop()
     if remaining:
-        manager._storage.append_batch(remaining, session.storage_path)
+        manager.append_events(remaining, sid)
 
     manager.stop_session(sid)
     logger.info("Session stopped.")
