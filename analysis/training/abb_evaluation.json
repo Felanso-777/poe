@@ -1,0 +1,194 @@
+{
+  "model_version": "abb-activity-proxy-1.0",
+  "source": "https://github.com/abb-iss/DeveloperInteractionLogs/tree/66ec72511c4ea55f2184b058b77d220f1769d772",
+  "target": "Navigation or debugging signals in at least 5 of 10 distinct minutes",
+  "limitations": [
+    "Research proxy trained on IDE edit commands, unvalidated on PoE filesystem changes.",
+    "File writes may be automated. Reading, planning and AI-assisted work can be missed.",
+    "Does not establish productivity, idleness, automation, identity or authorship.",
+    "Windows with no edits are unscored. Do not use for individual performance decisions."
+  ],
+  "class_order": [
+    "limited evidence",
+    "sustained IDE signals"
+  ],
+  "split": "developer-disjoint, seed 42",
+  "training_windows": 37187,
+  "training_developers": 102,
+  "training_positive": 25866,
+  "validation": {
+    "developers": 22,
+    "windows": 9344,
+    "accuracy": 0.7315924657534246,
+    "macro_f1": 0.695829227492812,
+    "developer_bootstrap_95pct": {
+      "accuracy": [
+        0.7147995138909989,
+        0.7531354441090043
+      ],
+      "macro_f1": [
+        0.678974187343485,
+        0.7187796063144825
+      ]
+    },
+    "mean_developer_accuracy": 0.7315028564273246,
+    "confusion_matrix": [
+      [
+        1816,
+        923
+      ],
+      [
+        1585,
+        5020
+      ]
+    ],
+    "precision": [
+      0.5339605998235813,
+      0.8446912333838129
+    ],
+    "recall": [
+      0.6630156991602775,
+      0.7600302800908403
+    ],
+    "f1": [
+      0.5915309446254071,
+      0.8001275103602168
+    ],
+    "support": [
+      2739,
+      6605
+    ],
+    "roc_auc": 0.7919015128713879
+  },
+  "test": {
+    "developers": 21,
+    "windows": 6725,
+    "accuracy": 0.7475092936802974,
+    "macro_f1": 0.7167229431035103,
+    "developer_bootstrap_95pct": {
+      "accuracy": [
+        0.7205497026334,
+        0.771791511590954
+      ],
+      "macro_f1": [
+        0.6980596659558723,
+        0.7330879614937963
+      ]
+    },
+    "mean_developer_accuracy": 0.7187821365946307,
+    "confusion_matrix": [
+      [
+        1405,
+        682
+      ],
+      [
+        1016,
+        3622
+      ]
+    ],
+    "precision": [
+      0.5803387030152829,
+      0.841542750929368
+    ],
+    "recall": [
+      0.6732151413512218,
+      0.7809400603708495
+    ],
+    "f1": [
+      0.6233362910381544,
+      0.810109595168866
+    ],
+    "support": [
+      2087,
+      4638
+    ],
+    "roc_auc": 0.8164069013439321
+  },
+  "projected_poe_baseline": {
+    "developers": 21,
+    "windows": 6725,
+    "accuracy": 0.6936802973977695,
+    "macro_f1": 0.6760465798881037,
+    "developer_bootstrap_95pct": {
+      "accuracy": [
+        0.6622271175254868,
+        0.7168295857211737
+      ],
+      "macro_f1": [
+        0.6451218393190641,
+        0.6960247683253333
+      ]
+    },
+    "mean_developer_accuracy": 0.6756047564647775,
+    "confusion_matrix": [
+      [
+        1548,
+        539
+      ],
+      [
+        1521,
+        3117
+      ]
+    ],
+    "precision": [
+      0.5043988269794721,
+      0.8525711159737418
+    ],
+    "recall": [
+      0.7417345471969334,
+      0.6720569210866753
+    ],
+    "f1": [
+      0.6004654771140419,
+      0.7516276826621654
+    ],
+    "support": [
+      2087,
+      4638
+    ]
+  },
+  "count_only": {
+    "developers": 21,
+    "windows": 6725,
+    "accuracy": 0.7217843866171004,
+    "macro_f1": 0.678156817248138,
+    "developer_bootstrap_95pct": {
+      "accuracy": [
+        0.6967967938140646,
+        0.7448379518029679
+      ],
+      "macro_f1": [
+        0.6626957518414341,
+        0.6910146337718316
+      ]
+    },
+    "mean_developer_accuracy": 0.7095039593167588,
+    "confusion_matrix": [
+      [
+        1189,
+        898
+      ],
+      [
+        973,
+        3665
+      ]
+    ],
+    "precision": [
+      0.5499537465309898,
+      0.8031996493534955
+    ],
+    "recall": [
+      0.569717297556301,
+      0.7902112979732644
+    ],
+    "f1": [
+      0.5596610967286421,
+      0.796652537767634
+    ],
+    "support": [
+      2087,
+      4638
+    ],
+    "cutoff": 5
+  }
+}

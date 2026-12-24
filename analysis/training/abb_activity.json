@@ -1,0 +1,44 @@
+{
+  "model_version": "abb-activity-proxy-1.0",
+  "source": "https://github.com/abb-iss/DeveloperInteractionLogs/tree/66ec72511c4ea55f2184b058b77d220f1769d772",
+  "algorithm": "balanced binary logistic regression",
+  "features": [
+    "log_edit_seconds",
+    "log_median_gap",
+    "log_gap_std",
+    "gap_coefficient_of_variation",
+    "relative_median_gap"
+  ],
+  "mean": [
+    2.1364153177164726,
+    3.1092055679128343,
+    4.544172756157889,
+    1.5351440788009902,
+    0.42667074157385493
+  ],
+  "scale": [
+    0.9744344465210243,
+    1.5329559535885238,
+    0.7143669844001609,
+    0.7291913806173825,
+    0.35004779928081114
+  ],
+  "weights": [
+    2.5748261210177277,
+    0.1900565637261781,
+    0.07582763341163529,
+    -1.244628802377984,
+    0.048240993043061335
+  ],
+  "bias": 0.4392210406087386,
+  "threshold": 0.4,
+  "C": 1,
+  "developer_weight_power": 1,
+  "target": "Navigation or debugging signals in at least 5 of 10 distinct minutes",
+  "limitations": [
+    "Research proxy trained on IDE edit commands, unvalidated on PoE filesystem changes.",
+    "File writes may be automated. Reading, planning and AI-assisted work can be missed.",
+    "Does not establish productivity, idleness, automation, identity or authorship.",
+    "Windows with no edits are unscored. Do not use for individual performance decisions."
+  ]
+}

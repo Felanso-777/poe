@@ -43,6 +43,10 @@ agent/build/
 agent/dist/
 
 # Logs
+labels.csv
+analysis/training/*.jsonl
+analysis/training/demo/
+analysis/training/abb_cache/
 logs/
 *.log
 
