@@ -16,8 +16,5 @@ pyautogui>=0.9
 web3>=6.0
 python-dotenv>=1.0
 
-# Build/package tooling
-pyinstaller>=6.0
-
 # Development and testing
 pytest>=7.0

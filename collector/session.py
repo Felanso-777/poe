@@ -126,7 +126,7 @@ class SessionManager:
         )
         return session
 
-    def stop_session(self, session_id: str) -> Session:
+    def stop_session(self, session_id: str, *, device_activity: Optional[tuple[int, int]] = None) -> Session:
         """
         Finish recording for *session_id*.
 
@@ -140,13 +140,19 @@ class SessionManager:
                 f"(started={session.started_at}, stopped={session.stopped_at})."
             )
 
+        metadata = {}
+        if device_activity is not None:
+            active, total = device_activity
+            if type(active) is not int or type(total) is not int or not 0 <= active <= total:
+                raise ValueError("Invalid device activity totals")
+            metadata.update(device_active_windows=active, device_sampled_windows=total)
         session.stopped_at = time.time()
         session.status = SessionStatus.COMPLETED
         self._storage.append(
             PoEEvent(
                 event_type=EventType.SESSION_END,
                 session_id=session_id,
-                metadata={"duration_seconds": round(session.duration_seconds, 3)},
+                metadata={**metadata, "duration_seconds": round(session.duration_seconds, 3)},
             ),
             session.storage_path,
         )

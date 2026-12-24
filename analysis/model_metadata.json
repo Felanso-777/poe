@@ -1,11 +1,14 @@
 {
   "metadata_version": "1.0",
-  "model_version": "logistic-baseline-1.1",
+  "model_version": "logistic-baseline-1.4",
   "algorithm": "multiclass logistic regression",
   "feature_version": "2.0",
   "training_data_schema_version": "1.0",
   "notes": [
-    "Session policy checks sustained fast periodic writes to one target after abstention checks.",
+    "Exclude repository internals, lock files and unrelated system process activity from baseline evidence.",
+    "Apply log1p to counts, duration, rates and gaps except automation indicators. Model scores are uncalibrated.",
+    "Windows default score measures project write coverage in ten-second windows.",
+    "Additional review rule for sparse file creation with substantial growth and corroborated shell timing. When the model abstains, its probabilities are not decision confidence.",
     "Zero confidence means abstention or an unscored timing rule. Probabilities are pre-rule.",
     "Evaluation splits must be session-disjoint to prevent leakage.",
     "Predictions describe recorded activity patterns and do not prove authorship."

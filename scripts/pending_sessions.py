@@ -53,7 +53,7 @@ def retry_one(folder: Path, item, client):
             feature_version=report["feature_version"],
             heuristic_score_bps=round(report["scoring"]["score"] * 100),
             ml_classification=ml["classification"],
-            ml_confidence_bps=round(ml["confidence"] * 10000),
+            ml_confidence_bps=0 if ml["confidence"] is None else round(ml["confidence"] * 10000),
             synthetic=report["collector"]["synthetic"],
         )
         tx = receipt.tx_hash

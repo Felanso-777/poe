@@ -47,6 +47,7 @@ labels.csv
 analysis/training/*.jsonl
 analysis/training/demo/
 analysis/training/abb_cache/
+analysis/training/minute_cache/
 logs/
 *.log
 

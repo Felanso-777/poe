@@ -16,6 +16,7 @@ from typing import Callable, Iterable, Optional
 
 from .batcher import EventBatcher
 from .interfaces import CollectorMetadata
+from .project_metadata import PROCESS_NAMES, ignore_path
 from .schema import EventType, PoEEvent
 
 logger = logging.getLogger(__name__)
@@ -106,9 +107,11 @@ class WindowsCollector:
         self._running = False
         self._thread: Optional[threading.Thread] = None
         self._last_events: dict[tuple[str, str], float] = {}
+        self._file_ids: dict[str, str] = {}
         self.errors: list[str] = []
         self.metadata = CollectorMetadata(
             name="WindowsCollector",
+            version="1.1",
             platform="Windows",
             synthetic=False,
             authorized=True,
@@ -153,37 +156,43 @@ class WindowsCollector:
                 candidate == folder or folder in candidate.parents
                 for folder in self._folders
             )
-        except OSError as exc:
-            self.errors.append(f"Could not resolve event path: {exc}")
+        except (OSError, RuntimeError):
+            self.errors.append("Could not resolve an event path.")
             return False
 
     def _file_event(self, event_type: EventType, raw_path: str) -> None:
         if not self._running or not self._is_authorized(raw_path):
             return
+        try:
+            path = Path(raw_path).resolve()
+        except (OSError, RuntimeError):
+            return
+        if ignore_path(self._relative_path(path)):
+            return
         now = time.monotonic()
-        key = (event_type.value, str(Path(raw_path).resolve()))
+        identity = str(path).casefold()
+        key = (event_type.value, identity)
         if now - self._last_events.get(key, 0.0) < self._debounce_seconds:
             return
         self._last_events[key] = now
-        path = Path(raw_path)
         extension = path.suffix.lower()
+        # Keep repeated saves linkable within this recording only.
+        token = self._file_ids.setdefault(identity, f"file-{len(self._file_ids) + 1}")
         metadata = {
-            "file_name": path.name[:128],
-            "file_extension": extension[:32],
+            "file_name": token,
             "language": _LANGUAGES.get(extension, ""),
-            "relative_path": self._relative_path(path),
         }
         if event_type != EventType.FILE_DELETED:
             try:
                 metadata["file_size_bytes"] = path.stat().st_size
-            except OSError as exc:
-                self.errors.append(f"Could not read file metadata for {path.name}: {exc}")
+            except OSError:
+                self.errors.append(f"Could not read file size for {token}")
         self._emit(event_type, metadata)
 
     def _relative_path(self, path: Path) -> str:
         for folder in self._folders:
             try:
-                return str(path.resolve().relative_to(folder)).replace("\\", "/")[:512]
+                return str(path.relative_to(folder)).replace("\\", "/")
             except ValueError:
                 continue
         return path.name[:128]
@@ -215,6 +224,11 @@ class WindowsCollector:
             time.sleep(interval)
 
     def _emit(self, event_type: EventType, metadata: dict) -> None:
+        if event_type in (EventType.PROCESS_START, EventType.PROCESS_END):
+            name = metadata["process_name"].casefold().removesuffix(".exe")
+            if name not in PROCESS_NAMES:
+                return
+            metadata = {"process_name": name}
         self._batcher.add(PoEEvent(
             event_type=event_type.value,
             session_id=self._session_id,

@@ -4,7 +4,7 @@ import { useBlockchain } from "../context/BlockchainContext";
 import Gate from "../components/Gate";
 import Fingerprint from "../components/Fingerprint";
 import VerificationForm from "../components/VerificationForm";
-import { formatOutcome, when } from "../utils/format";
+import { formatOutcome, sessionScore, when } from "../utils/format";
 
 export default function SessionDetails() {
   const { id } = useParams();
@@ -47,6 +47,7 @@ export default function SessionDetails() {
     };
   }, [service, sessionId, navigate, status, connectionError, tick]);
 
+  const metric = sessionScore(session?.modelVersion, session?.score);
   const rows = session && [
     ["Session id (bytes32)", session.sessionId, true],
     ["Merkle root", session.merkleRoot, true],
@@ -54,8 +55,8 @@ export default function SessionDetails() {
     ["Submitter", session.submitter, true],
     ["Report hash", session.reportHash || "—", true],
     ["Model / features", `${session.modelVersion} / ${session.featureVersion}`],
-    ["ML classification", formatOutcome(session.classification, session.confidence)],
-    ["Heuristic score", session.score == null ? "—" : session.score],
+    ["Activity pattern", formatOutcome(session.classification, session.confidence, session.modelVersion)],
+    [metric.label, metric.value],
     ["Data source", demo || session.synthetic ? "Simulated (demo)" : "Live (on-chain)"],
   ];
 
@@ -88,18 +89,34 @@ export default function SessionDetails() {
             <section className="card p-6">
               <h2 className="text-lg font-semibold">Analysis summary</h2>
               <p className="mt-2 text-sm text-slate-600">
-                The ledger stores the report hash, model result and effort score. The full report stays on your device.
-                AI assistance does not reduce your score. Activity patterns cannot establish authorship.
+                {metric.rules ? "This session used activity rules. No trained classifier was loaded."
+                  : session.modelVersion?.startsWith("logistic-baseline-")
+                    ? "This older session used hand-set model weights. The dashboard hides the uncalibrated confidence percentage."
+                    : "Model scores describe patterns in the recording."}
+                {" "}Activity patterns cannot establish who wrote the code or how much AI was used.
               </p>
+              {metric.legacy && (
+                <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+                  Version 1.1 often gave Windows sessions 65/100 because 35 points depended on
+                  line changes and keystrokes the tracker did not collect. Background events could also
+                  inflate model confidence. Use Open tracker in Blockchain Manager for new recordings.
+                </p>
+              )}
+              {metric.coverage && (
+                <p className="mt-2 text-sm text-slate-600">
+                  The Windows tracker scores the percentage of ten-second windows with project writes.
+                  Reading, planning and reviewing can happen without any writes.
+                </p>
+              )}
               {session.classification === "possible_automation" && session.confidence === 0 && (
                 <p className="mt-2 text-sm text-slate-600">
-                  Repeated writes followed a regular interval. Autosave can produce this pattern.
-                  This timing rule has no confidence percentage.
+                  A timing rule flagged this session without a confidence percentage.
+                  Verify the local report to see which pattern triggered the flag.
                 </p>
               )}
               <p className="note mt-4">
-                Open <code>{sessionId}-report.json</code> from the Python pipeline to see the full heuristic breakdown, grade and
-                confidence metrics.
+                Check the matching <code>-report.json</code> below for recorded counts, optional
+                device activity and the reason for any flag. The file stays in your browser.
               </p>
             </section>
 

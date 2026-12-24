@@ -19,6 +19,7 @@ class AgentConfig:
     collector_version: str = "1.0"
     include_processes: bool = True
     include_keyboard_counts: bool = False
+    include_device_activity: bool = False
     output_dir: str = "~/.poe/sessions"
 
     def validate(self) -> None:
@@ -57,6 +58,7 @@ def grant_consent(
     output_dir: str = "~/.poe/sessions",
     include_processes: bool = True,
     include_keyboard_counts: bool = False,
+    include_device_activity: bool = False,
 ) -> AgentConfig:
     """Create a consented configuration from folders selected by the user."""
     normalized = normalize_authorized_folders(folders)
@@ -68,4 +70,5 @@ def grant_consent(
         output_dir=output_dir,
         include_processes=include_processes,
         include_keyboard_counts=include_keyboard_counts,
+        include_device_activity=include_device_activity,
     )

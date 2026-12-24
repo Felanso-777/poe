@@ -4,7 +4,56 @@ Run from the repository root in the project environment. Install the optional
 training dependencies with `python -m pip install -r requirements-training.txt`.
 The desktop inference path uses only the Python standard library.
 
-## Public-data activity model
+## Windows tracker experiment
+
+The tracker loads [abb-minute-1.0](minute_activity.json) locally. Its separate
+[held-out evaluation](minute_evaluation.json) covers the public
+[ABB Visual Studio interaction logs](https://abb-iss.github.io/DeveloperInteractionLogs/).
+See Damevski et al., *Mining Sequences of Developer Interactions in Visual
+Studio for Usage Smells* and Snipes et al., *Experiences Gamifying Developer
+Adoption of Practices and Tools*. The input is edit timing. The target is
+whether separate navigation or debugging commands occur in at least three
+of six ten-second intervals within a minute. This is a research proxy for
+sustained IDE activity. ABB provides no human versus agent ground truth.
+
+To reproduce from the repository root with the training dependencies installed
+
+```powershell
+python -m analysis.training.fetch_minutes
+python -m analysis.training.train_minutes
+```
+
+The downloader checks the Git blob IDs of the 145 CSVs in the pinned
+snapshot and caches only per-minute edit masks and navigation bin counts.
+Training includes 98,795 eligible minutes from 102 developers. Another
+22 developers supply 22,917 minutes for sigmoid calibration. The test set
+has 17,780 minutes from 21 other developers. The standalone predictor is
+checked against scikit-learn on every held-out example.
+
+The test ROC AUC was 0.627. Brier loss was 0.2114 compared with 0.2204
+for the training prevalence predictor and 0.2109 before calibration. The
+calibration step slightly worsened held-out Brier loss. Ten-bin expected
+calibration error was 0.0265. All predictions exceeded 0.5, so accuracy
+at that cutoff merely matched the 67.31% majority class. A diagnostic cutoff
+from the calibration set gave macro F1 of 0.580. Neither cutoff drives
+tracker decisions.
+
+In PoE we use file writes in place of IDE edit commands. This transfer
+has not been validated. Complete one-minute windows count back from stop,
+discarding any partial minute at the beginning. At least two distinct
+write seconds are required per eligible window. The report shows the
+mean of eligible probabilities and their count. It is not a probability
+of human input, agent use, or productive work. Automation flags, incomplete
+or synthetic sessions and missing models suppress this output.
+
+The [Crowd-Code release](https://pdoom.org/crowd_code_2.html) describes
+different attribution capabilities in versions 1 and 2. [SWE-chat](https://github.com/SALT-NLP/SWE-chat)
+requires access approval and describes agent interactions and code
+contributions. Neither supplies a validated mapping from this tracker's
+write timestamps to author identity. Do not combine unrelated human and
+agent recording sources as if differences in instrumentation were labels.
+
+## Earlier ten-minute activity experiment
 
 The experimental [ABB activity model](abb_activity.json) estimates sustained
 IDE interaction from edit timing. [Evaluation results](abb_evaluation.json)

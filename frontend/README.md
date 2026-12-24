@@ -24,7 +24,7 @@ frontend/
     ├── main.jsx          # React entry point
     ├── index.css         # Tailwind base styles
     ├── App.jsx           # BrowserRouter + BlockchainProvider
-    ├── config.js         # env config (RPC, contract address, chain id, demo)
+    ├── config.js         # env config (RPC, contract address, chain id)
     ├── abi.js            # AuditLedger contract ABI (from Hardhat artifact)
     ├── context/
     │   ├── BlockchainService.js   # ethers.js provider, contract, read helpers, event listener
@@ -79,19 +79,8 @@ cp .env.example .env
 npm run dev   # opens http://localhost:5173
 ```
 
-### Demo mode (no blockchain required)
-
-To try the dashboard with clearly-labeled mock data (no contract deployment needed):
-
-```bash
-cp .env.example .env
-# Set VITE_DEMO_MODE=true in .env
-npm run dev
-```
-
-Demo mode shows simulated sessions and a simulated verification result. A
-yellow **DEMO MODE** banner is displayed so mock data is never mistaken for
-real on-chain records.
+The dashboard reads ledger records only. An unavailable connection does
+not supply simulated sessions or example percentages.
 
 ## What the dashboard shows
 
@@ -122,8 +111,6 @@ No file contents are ever sent to a server — the hash is computed entirely in 
   sessions appear in real time without a page reload.
 - **Verification**: Calls the contract's `verifyMerkleRoot(sessionId, root)`
   view function and displays a clear success or failure message.
-- **Demo mode**: Only active when `VITE_DEMO_MODE=true`; labeled clearly on
-  every page. Never used unless explicitly enabled.
 
 ## Production build
 

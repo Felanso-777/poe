@@ -70,11 +70,13 @@ def test_failed_ledger_prevents_dashboard_start(monkeypatch):
     stack.start.assert_not_called()
 
 
-@pytest.fixture
-def queued(tmp_path):
+@pytest.fixture(params=[False, True])
+def queued(tmp_path, request):
+    from collector import CollectorMetadata
     sid = str(uuid4())
     events = [PoEEvent(kind, sid, synthetic=True) for kind in ("SESSION_START", "SESSION_END")]
-    report = build_report(events, merkle_root=merkle_root(events))
+    metadata = CollectorMetadata(name="WindowsCollector", synthetic=True) if request.param else None
+    report = build_report(events, merkle_root=merkle_root(events), collector=metadata)
     report.save(tmp_path / f"{sid}-report.json")
     item = dict(session_id=sid, report_hash=report.report_hash, merkle_root=report.merkle_root)
     (tmp_path / "pending-submissions.jsonl").write_text(json.dumps(item) + "\n")
@@ -100,6 +102,9 @@ def test_retry_verifies_before_resolving(queued, tmp_path, existing):
         args = client.submit_session.call_args.kwargs
         assert args["synthetic"] and args["report_hash_hex"] == report.report_hash
         assert args["ml_classification"] == report.ml.classification
+        if report.collector.name == "WindowsCollector":
+            assert report.to_dict()["ml"]["confidence"] is None
+            assert args["ml_confidence_bps"] == 0
 
 
 def test_tamper_and_conflict_stay_pending(queued, tmp_path):

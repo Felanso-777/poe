@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useBlockchain } from "../context/BlockchainContext";
 import Status from "./Status";
+import { reportBreakdown } from "../utils/format";
 
 /**
  * ReportHashVerifier — lets a user upload their local -report.json file and
@@ -208,6 +209,7 @@ export default function ReportHashVerifier({ sessionId } = {}) {
       );
       setResult({
         ok,
+        ...(ok ? reportBreakdown(JSON.parse(text)) : {}),
         message: ok
           ? "Report hash verified — the local report matches the on-chain record."
           : "Report hash mismatch — the local report does not match the on-chain record.",
@@ -244,7 +246,7 @@ export default function ReportHashVerifier({ sessionId } = {}) {
             id="rh-session"
             type="text"
             value={sessionIdInput}
-            onChange={(e) => setSessionIdInput(e.target.value)}
+            onChange={(e) => { setResult(null); setSessionIdInput(e.target.value); }}
             placeholder="a1808a9e-068f-45b2-a33a-ba79e6518739"
             className="input font-mono"
             disabled={verifying || Boolean(sessionId)}
@@ -256,7 +258,7 @@ export default function ReportHashVerifier({ sessionId } = {}) {
             id="rh-file"
             type="file"
             accept=".json"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            onChange={(e) => { setResult(null); setFile(e.target.files?.[0] ?? null); }}
             disabled={verifying}
             className="input file:mr-3 file:rounded-md file:border-0 file:bg-ink file:px-3 file:py-1 file:text-xs file:font-semibold file:text-white"
           />
@@ -272,7 +274,38 @@ export default function ReportHashVerifier({ sessionId } = {}) {
       {result && (
         <div role="status" className={`mt-5 flex items-start gap-3 rounded-lg p-4 text-sm ${result.ok ? "bg-emerald-50 text-emerald-900" : "bg-rose-50 text-rose-900"}`}>
           <Status state={result.ok} />
-          <span className="pt-0.5">{result.message}</span>
+          <div className="min-w-0 flex-1 pt-0.5">
+            {result.message}
+            {result.activity && <p className="mt-2 font-medium">{result.activity}
+              {result.files != null && ` · ${result.files} files changed`}
+            </p>}
+            {result.device && <p className="mt-1">{result.device}. Device input does not affect the project score.</p>}
+            {result.reason && <p className="mt-1">{result.reason}</p>}
+            {result.ide && (
+              <div className="mt-4 rounded-lg bg-white p-3 text-slate-800">
+                <h3 className="font-semibold">Experimental IDE activity estimate</h3>
+                <p className="my-1 font-medium tabular-nums">{result.ide}</p>
+                <p className="text-xs">Mean estimated probability of navigation or debugging in at least
+                  three ten-second intervals per minute. Calibrated on ABB editor commands.
+                  Accuracy on file saves is unknown. This does not measure authorship or time worked.</p>
+              </div>
+            )}
+            {result.scores && (
+              <div className="mt-4 border-t border-emerald-200 pt-3">
+                <h3 className="font-semibold">Model scores before timing rules</h3>
+                {["Human-driven", "Possible automation", "Inconclusive"].map((label, index) => (
+                  <div key={label} className="mt-2 flex items-center gap-3">
+                    <span className="w-36">{label}</span>
+                    <div className="h-2 flex-1 overflow-hidden rounded bg-emerald-100">
+                      <div className="h-full bg-emerald-700" style={{ width: result.scores[index] }} />
+                    </div>
+                    <strong className="w-16 text-right tabular-nums">{result.scores[index]}</strong>
+                  </div>
+                ))}
+                <p className="mt-2 text-xs">These uncalibrated scores describe patterns. Timing rules can change the final decision.</p>
+              </div>
+            )}
+          </div>
         </div>
       )}
 

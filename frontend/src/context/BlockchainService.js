@@ -3,7 +3,6 @@ import {
   RPC_URL,
   CONTRACT_ADDRESS,
   CHAIN_ID,
-  DEMO_MODE,
   isConfigured,
 } from "../config";
 import { AUDIT_LEDGER_ABI } from "../abi";
@@ -27,50 +26,10 @@ function isSessionNotFoundError(error) {
  *   - provider / signer (read-only; no private keys in frontend)
  *   - contract instance
  *   - connection status (connecting, connected, error, disconnected)
- *   - demo-mode flag
  *   - session helpers that mirror the Python pipeline's encoding:
  *       sessionIdBytes32(uuid)   -> ethers keccak256 of UTF-8 UUID
  *   - event listening for SessionRecorded
  */
-
-const DEMO_SESSIONS = [
-  {
-    id: "demo-session-001",
-    sessionIdBytes32: ethers.keccak256(ethers.toUtf8Bytes("demo-session-001")),
-    merkleRoot:
-      "0x" + "a1".repeat(32),
-    timestamp: Date.now() / 1000 - 3600,
-    submitter: "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
-    txHash: "0x" + "b2".repeat(32),
-    score: 87,
-    grade: "B",
-    verified: true,
-    classification: "inconclusive",
-    confidence: 0,
-    modelVersion: "logistic-baseline-1.0",
-    featureVersion: "2.0",
-    synthetic: true,
-    warnings: ["Synthetic demo data is not real evidence."],
-  },
-  {
-    id: "demo-session-002",
-    sessionIdBytes32: ethers.keccak256(ethers.toUtf8Bytes("demo-session-002")),
-    merkleRoot:
-      "0x" + "c3".repeat(32),
-    timestamp: Date.now() / 1000 - 7200,
-    submitter: "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
-    txHash: "0x" + "c4".repeat(32),
-    score: 64,
-    grade: "D",
-    verified: true,
-    classification: "inconclusive",
-    confidence: 0,
-    modelVersion: "logistic-baseline-1.0",
-    featureVersion: "2.0",
-    synthetic: true,
-    warnings: ["Synthetic demo data is not real evidence."],
-  },
-];
 
 export class BlockchainService {
   constructor() {
@@ -82,18 +41,10 @@ export class BlockchainService {
     this.network = null;
     this.account = null;
     this.listeners = [];
-    this.demo = DEMO_MODE;
-    this._demoSessions = [...DEMO_SESSIONS];
+    this.demo = false;
   }
 
   async connect() {
-    if (this.demo) {
-      this.status = "connected";
-      this.network = { name: "Demo Mode (mock)", chainId: 0 };
-      this.account = "0xdemo";
-      this.error = null;
-      return;
-    }
 
     this.status = "connecting";
     this.error = null;
@@ -161,32 +112,11 @@ export class BlockchainService {
   // ---------- read operations ----------
 
   async sessionExists(uuidString) {
-    if (this.demo) {
-      return this._demoSessions.some((s) => s.id === uuidString);
-    }
     const bytes32 = this.sessionIdBytes32(uuidString);
     return this.contract.sessionExists(bytes32);
   }
 
   async getSession(uuidString) {
-    if (this.demo) {
-      const found = this._demoSessions.find((s) => s.id === uuidString);
-      if (!found) throw new Error("Session not found");
-      return {
-        sessionId: found.sessionIdBytes32,
-        merkleRoot: found.merkleRoot,
-        timestamp: Number(found.timestamp) * 1000, // ms
-        submitter: found.submitter,
-        reportHash: found.reportHash || "",
-        modelVersion: found.modelVersion || "unknown",
-        featureVersion: found.featureVersion || "unknown",
-        score: found.score,
-        grade: found.grade,
-        classification: found.classification,
-        confidence: found.confidence,
-        synthetic: found.synthetic,
-      };
-    }
     const bytes32 = this.sessionIdBytes32(uuidString);
     const result = await this.contract.getSession(bytes32);
     const session =
@@ -203,21 +133,15 @@ export class BlockchainService {
       reportHash: session.reportHash || "",
       modelVersion: session.modelVersion || "unknown",
       featureVersion: session.featureVersion || "unknown",
-      score: Number(session.heuristicScoreBps || 0) / 100,
-      classification: session.mlClassification || "inconclusive",
-      confidence: Number(session.mlConfidenceBps || 0) / 10000,
+      score: session.heuristicScoreBps == null ? null : Number(session.heuristicScoreBps) / 100,
+      classification: session.mlClassification || null,
+      confidence: session.mlConfidenceBps == null ? null : Number(session.mlConfidenceBps) / 10000,
       synthetic: Boolean(session.synthetic),
     };
   }
 
   async verifyMerkleRoot(uuidString, merkleRootHex) {
     const normalizedRoot = this.merkleRootBytes32(merkleRootHex);
-    if (this.demo) {
-      const found = this._demoSessions.find((s) => s.id === uuidString);
-      return found
-        ? found.merkleRoot.toLowerCase() === normalizedRoot.toLowerCase()
-        : false;
-    }
     const bytes32 = this.sessionIdBytes32(uuidString);
     return this.contract.verifyMerkleRoot(bytes32, normalizedRoot);
   }
@@ -225,26 +149,6 @@ export class BlockchainService {
   // ---------- sessions list (from events + getSession) ----------
 
   async fetchAllSessions() {
-    if (this.demo) {
-      return this._demoSessions.map((s) => ({
-        id: s.id,
-        sessionId: s.sessionIdBytes32,
-        merkleRoot: s.merkleRoot,
-        timestamp: Number(s.timestamp) * 1000,
-        submitter: s.submitter,
-        txHash: s.txHash,
-        score: s.score,
-        grade: s.grade,
-        verified: s.verified,
-        demo: true,
-        classification: s.classification,
-        confidence: s.confidence,
-        modelVersion: s.modelVersion,
-        featureVersion: s.featureVersion,
-        synthetic: s.synthetic,
-        warnings: s.warnings,
-      }));
-    }
 
     if (!this.contract) throw new Error("Contract not connected");
 
@@ -303,18 +207,6 @@ export class BlockchainService {
   // ---------- report hash verification ----------
 
   async verifyReportHash(sessionId, localHash) {
-    if (this.demo) {
-      const session = this._demoSessions.find((s) => s.id === sessionId);
-      if (!session) return false;
-      const normalizeHash = (hash) =>
-        hash.startsWith("sha256:")
-          ? `0x${hash.slice(7)}`
-          : hash.startsWith("0x")
-          ? hash
-          : `0x${hash}`;
-      return normalizeHash(session.reportHash || "").toLowerCase() ===
-        normalizeHash(localHash).toLowerCase();
-    }
 
     if (!this.contract) throw new Error("Contract not connected");
 

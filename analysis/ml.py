@@ -73,7 +73,8 @@ _WEIGHTS = _BASELINE_WEIGHTS
 _BIAS = _BASELINE_BIAS
 _SCALER_MEAN: list[float] | None = None
 _SCALER_SCALE: list[float] | None = None
-MODEL_VERSION = "logistic-baseline-1.1"
+MODEL_VERSION = "logistic-baseline-1.4"
+WINDOWS_RULE_VERSION = "windows-rules-1.1"
 MODEL_METADATA_VERSION = "1.0"
 TRAINING_DATA_SCHEMA_VERSION = "1.0"
 
@@ -165,9 +166,11 @@ def model_metadata() -> dict[str, Any]:
             "This model predicts patterns in recorded activity only.",
             "It does not prove human identity, human authorship, or absence of AI assistance.",
             "AI-assisted coding is not penalized.",
+            "Baseline scores are not calibrated probabilities of human authorship.",
             "A high score/confidence confirms recorded activity; it does not verify the value of that activity.",
             "A low score may reflect a short or interrupted recording session, not low effort.",
             "A periodic write pattern can include autosaves. It does not identify an AI tool or reduce the effort score.",
+            "Shell timing can coincide with builds and background tasks. It cannot establish who made edits.",
             "Zero confidence denotes an abstention or an unscored rule. Probabilities describe the underlying classifier.",
         ],
     }
@@ -194,12 +197,18 @@ def _softmax(scores: list[float]) -> list[float]:
     return [value / total for value in values]
 
 
-def predict_vector(vector, synthetic, warnings, parameters, version):
+def predict_vector(vector, synthetic, warnings, parameters, version, *, baseline=False, abstain_reason=None):
     """Shared inference for session reports and held-out aggregate records."""
     weights, biases, mean, scale = parameters
     if len(vector) != FEATURE_COUNT:
         raise ValueError("Unexpected feature count")
     x = vector if mean is None else [(v - m) / s for v, m, s in zip(vector, mean, scale)]
+    if baseline:
+        # Reduce the impact of correlated counts, rates and elapsed time.
+        # Trained models retain the exact inputs used for fitting.
+        x = list(x)
+        for index in (0, 1, 2, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15):
+            x[index] = math.log1p(max(0, x[index]))
     # scores[c] = bias[c] + sum(x[f] * weights[f][c])
     scores = [
         bias + sum(value * row[index] for index, value in enumerate(x))
@@ -211,6 +220,8 @@ def predict_vector(vector, synthetic, warnings, parameters, version):
     confidence = probabilities[best_index]
 
     reasons = []
+    if abstain_reason:
+        reasons.append(abstain_reason)
     if synthetic:
         reasons.append("synthetic")
     if vector[17] < 0.6:
@@ -244,12 +255,118 @@ def predict_vector(vector, synthetic, warnings, parameters, version):
     )
 
 
-def predict_session(features: SessionFeatures) -> MLResult:
-    result = predict_vector(
-        feature_vector(features), features.synthetic, features.data_quality_warnings,
-        (_WEIGHTS, _BIAS, _SCALER_MEAN, _SCALER_SCALE), MODEL_VERSION,
+def tracker_version() -> str:
+    return WINDOWS_RULE_VERSION if _USED_BASELINE else MODEL_VERSION
+
+
+def _windows_rules(features, vector, warnings, abstain_reason):
+    """Use observable patterns without running the hand-weighted logistic model."""
+    reasons = [abstain_reason] if abstain_reason else []
+    if features.synthetic:
+        reasons.append("synthetic")
+    if not features.has_session_bookends or not features.duration_seconds or features.duration_seconds < 0:
+        reasons.append("incomplete_session")
+    # In a complete short recording the event-count deduction alone leaves
+    # quality at 0.55. Never waive other missing or invalid evidence.
+    incremental = (features.incremental_edit_evidence if vector[17] >= 0.55
+                   and 7 <= vector[0] < 10 else None)
+    if not incremental:
+        if vector[17] < 0.6:
+            reasons.append("low_quality")
+        if vector[0] < 10:
+            reasons.append("too_few_events")
+    timing = features.shell_linked_write_bursts or features.periodic_write_interval_seconds
+    if features.project_write_bursts < 3 and not timing and not abstain_reason:
+        reasons.append("insufficient_project_writes")
+    if features.automation_indicator_count >= 3 and not timing:
+        reasons.append("ambiguous_process_activity")
+    decision = "incremental_file_edits" if incremental else "separated_project_writes"
+    if incremental and not reasons:
+        warnings = [*warnings, "Gradual file changes are consistent with interactive editing. "
+                    "Typing and authorship are unknown."]
+    return MLResult(
+        classification="inconclusive" if reasons else "likely_human_driven_activity",
+        confidence=0.0, probabilities={}, model_version=WINDOWS_RULE_VERSION,
+        feature_version=FEATURE_SCHEMA_VERSION, inconclusive=bool(reasons),
+        explanation={
+            "method": "Windows project activity rules",
+            "decision": "abstain" if reasons else decision,
+            **({"evidence": incremental} if incremental and not reasons else {}),
+            "confidence_available": False,
+            "confidence_basis": "No trained classifier loaded. Zero is the ledger's unavailable marker.",
+            "eligible_event_count": int(vector[0]),
+            "warnings": list(warnings),
+            "abstention_reasons": reasons,
+        },
     )
-    if result.inconclusive or features.periodic_write_interval_seconds is None:
+
+
+def predict_session(features: SessionFeatures, *, windows_tracker=False) -> MLResult:
+    vector = feature_vector(features)
+    abstain_reason = None
+    warnings = list(features.data_quality_warnings)
+    if _USED_BASELINE and features._activity_vector is not None:
+        vector = list(features._activity_vector)
+        vector[17] = min(vector[17], features.data_quality_score)
+        if vector[0] < 10:
+            warnings.append("Fewer than ten eligible events remain after filtering background activity.")
+        if (features.project_write_count and features.project_write_bursts < 3
+                and not features.total_keystrokes and not features.window_focus_count
+                and features.automation_indicator_count < 3
+                and not features.shell_linked_write_bursts
+                and features.periodic_write_interval_seconds is None):
+            warnings.append("Too few separated write bursts to infer sustained activity.")
+            abstain_reason = "isolated_write_bursts"
+    if windows_tracker and _USED_BASELINE:
+        result = _windows_rules(features, vector, warnings, abstain_reason)
+    else:
+        result = predict_vector(
+            vector, features.synthetic, warnings,
+            (_WEIGHTS, _BIAS, _SCALER_MEAN, _SCALER_SCALE), MODEL_VERSION,
+            baseline=_USED_BASELINE, abstain_reason=abstain_reason,
+        )
+    if _USED_BASELINE and not windows_tracker:
+        result.explanation.update(
+            eligible_event_count=int(vector[0]),
+            confidence_basis="Uncalibrated activity pattern score. No authorship inference.",
+        )
+    if (_USED_BASELINE and features.shell_creation_evidence and not features.synthetic
+            and features.has_session_bookends and features.data_quality_score >= 0.6
+            and features.event_count >= 10 and not features.automation_indicator_count
+            and "isolated_write_bursts" in result.explanation["abstention_reasons"]):
+        # The classifier still abstains. This separate review flag uses shell
+        # and removal evidence excluded from its project engagement vector.
+        return replace(
+            result, classification="possible_automation", confidence=0.0, inconclusive=False,
+            explanation={
+                **result.explanation,
+                "decision": "shell_file_creation",
+                "model_abstained": True,
+                "confidence_basis": "Unscored timing rule. Insufficient independent write evidence.",
+                "evidence": features.shell_creation_evidence,
+                "warnings": [*warnings,
+                             "A shell run preceded new-file creation with substantial file growth. "
+                             "Builds, templates and assisted edits can produce this pattern."],
+            },
+        )
+    if result.inconclusive:
+        return result
+    if features.shell_linked_write_bursts:
+        growth = features.shell_growth_evidence
+        return replace(
+            result, classification="possible_automation", confidence=0.0,
+            explanation={
+                **result.explanation,
+                "decision": "shell_linked_growth" if growth else "shell_write_pattern",
+                **({"evidence": growth} if growth else {}),
+                "short_shell_cycles": features.short_shell_cycles,
+                "linked_write_bursts": features.shell_linked_write_bursts,
+                "warnings": [*warnings,
+                             "Repeated short shell runs coincided with project writes. "
+                             "Builds or background jobs can do this. Writer identity is unknown."],
+            },
+        )
+    if features.periodic_write_interval_seconds is None:
         return result
     # A timing rule is not a calibrated probability. Never attach the model's
     # winning confidence to a different label. Keep raw probabilities auditable.
@@ -259,7 +376,7 @@ def predict_session(features: SessionFeatures) -> MLResult:
             **result.explanation,
             "decision": "periodic_file_writes",
             "interval_seconds": features.periodic_write_interval_seconds,
-            "warnings": [*features.data_quality_warnings,
+            "warnings": [*warnings,
                          "Regular writes to one file may include autosaves. No authorship inference."],
         },
     )

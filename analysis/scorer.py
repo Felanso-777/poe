@@ -36,7 +36,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Callable, Optional
 
-from .features import SessionFeatures
+from .features import SessionFeatures, WINDOW_SECONDS
 
 # ---------------------------------------------------------------------------
 # Limitations — always present in every ScoringResult
@@ -240,6 +240,31 @@ _RULES: list[_Rule] = [
 # ---------------------------------------------------------------------------
 # Main scorer
 # ---------------------------------------------------------------------------
+
+def score_file_coverage(features: SessionFeatures) -> ScoringResult:
+    """File-only Windows telemetry cannot measure line churn or typing."""
+    count = features.project_write_windows
+    total = features.observation_windows
+    score = round(100 * count / total, 2) if total else 0.0
+    return ScoringResult(
+        score=score,
+        grade=_grade(score),
+        confidence=_confidence(features.project_write_bursts),
+        rule_results=[RuleResult(
+            name="ProjectWriteCoverage", weight=100.0, satisfied=count > 0, points=score,
+            rationale="Percentage of recording windows containing a project write burst.",
+            detail=f"{count} of {total} windows ({WINDOW_SECONDS} seconds each, including a partial last window).",
+        )],
+        limitations=[*_HARD_LIMITATIONS,
+                     "Write coverage cannot measure time spent reading, thinking, reviewing or working without saving."],
+        notes=[
+            f"{features.project_write_count} project writes in {features.project_write_bursts} bursts "
+            f"across {features.project_files_changed} distinct file IDs.",
+            f"Excluded {features.ignored_file_events} file events including internal changes, deletions and empty creates. Process events earn no points.",
+            "Line changes and typing were not measured. Automation flags do not affect coverage.",
+        ],
+    )
+
 
 def score_session(
     features: SessionFeatures,

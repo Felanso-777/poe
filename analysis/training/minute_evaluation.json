@@ -1,0 +1,176 @@
+{
+  "model_version": "abb-minute-1.0",
+  "source": "https://github.com/abb-iss/DeveloperInteractionLogs/tree/66ec72511c4ea55f2184b058b77d220f1769d772",
+  "method": "Standardized logistic regression with separate sigmoid calibration",
+  "target": "Navigation or debugging in >=3 of 6 ten-second bins given >=2 edit seconds",
+  "split": "Developer-disjoint 102/22/21, sorted blob IDs shuffled with seed 42",
+  "train_minutes": 98795,
+  "calibration_minutes": 22917,
+  "test_minutes": 17780,
+  "test_positive_rate": 0.6731158605174353,
+  "baseline_training_prevalence": {
+    "brier": 0.22036748402030784,
+    "log_loss": 0.6327305586332743,
+    "ece_10": 0.01834625801083034,
+    "reliability": [
+      {
+        "n": 17780,
+        "predicted": 0.6914621185282657,
+        "observed": 0.6731158605174353
+      }
+    ]
+  },
+  "uncalibrated": {
+    "brier": 0.21088998014073004,
+    "log_loss": 0.6104540690920414,
+    "ece_10": 0.018199598897986804,
+    "reliability": [
+      {
+        "n": 330,
+        "predicted": 0.49252320405940686,
+        "observed": 0.5060606060606061
+      },
+      {
+        "n": 3255,
+        "predicted": 0.558715997080704,
+        "observed": 0.5493087557603686
+      },
+      {
+        "n": 5667,
+        "predicted": 0.6492312669050904,
+        "observed": 0.6260808187753661
+      },
+      {
+        "n": 6093,
+        "predicted": 0.7484941359790585,
+        "observed": 0.7265714754636468
+      },
+      {
+        "n": 2428,
+        "predicted": 0.8281027742893353,
+        "observed": 0.8373146622734761
+      },
+      {
+        "n": 7,
+        "predicted": 0.9094473072962643,
+        "observed": 0.7142857142857143
+      }
+    ]
+  },
+  "calibrated": {
+    "brier": 0.21136932337598746,
+    "log_loss": 0.6115040400058509,
+    "ece_10": 0.026529747876503296,
+    "reliability": [
+      {
+        "n": 2515,
+        "predicted": 0.5667001364564601,
+        "observed": 0.526441351888668
+      },
+      {
+        "n": 6503,
+        "predicted": 0.6514363516012461,
+        "observed": 0.620021528525296
+      },
+      {
+        "n": 6973,
+        "predicted": 0.7477841886086454,
+        "observed": 0.7306754624982074
+      },
+      {
+        "n": 1789,
+        "predicted": 0.8217672820429046,
+        "observed": 0.8479597540525433
+      }
+    ]
+  },
+  "roc_auc": 0.6272105719634097,
+  "at_probability_half": {
+    "developers": 21,
+    "windows": 17780,
+    "accuracy": 0.6731158605174353,
+    "macro_f1": 0.4023127605217158,
+    "developer_bootstrap_95pct": {
+      "accuracy": [
+        0.6096952044125582,
+        0.7460708393592661
+      ],
+      "macro_f1": [
+        0.37876437748561825,
+        0.42728555008708274
+      ]
+    },
+    "mean_developer_accuracy": 0.657383161169228,
+    "confusion_matrix": [
+      [
+        0,
+        5812
+      ],
+      [
+        0,
+        11968
+      ]
+    ],
+    "precision": [
+      0.0,
+      0.6731158605174353
+    ],
+    "recall": [
+      0.0,
+      1.0
+    ],
+    "f1": [
+      0.0,
+      0.8046255210434315
+    ],
+    "support": [
+      5812,
+      11968
+    ]
+  },
+  "diagnostic_balanced_cutoff": 0.6800041305565879,
+  "at_calibration_cutoff": {
+    "developers": 21,
+    "windows": 17780,
+    "accuracy": 0.6043869516310462,
+    "macro_f1": 0.5796158275260161,
+    "developer_bootstrap_95pct": {
+      "accuracy": [
+        0.5711634273523006,
+        0.6348446024902732
+      ],
+      "macro_f1": [
+        0.5531547786139196,
+        0.5977667938404625
+      ]
+    },
+    "mean_developer_accuracy": 0.5843201382152855,
+    "confusion_matrix": [
+      [
+        3215,
+        2597
+      ],
+      [
+        4437,
+        7531
+      ]
+    ],
+    "precision": [
+      0.4201515943544171,
+      0.7435821484992101
+    ],
+    "recall": [
+      0.5531658637302134,
+      0.6292613636363636
+    ],
+    "f1": [
+      0.47756981580510993,
+      0.6816618392469225
+    ],
+    "support": [
+      5812,
+      11968
+    ]
+  },
+  "scope": "Tested on ABB edit commands only. No validation of Windows saves, human identity or agent detection."
+}

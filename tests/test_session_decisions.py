@@ -125,3 +125,34 @@ def test_tracker_writes_full_and_partial_batches_once(tmp_path, monkeypatch):
     result = monitor.stop()
     events = JSONLStorage().read_all(tmp_path / f"{sid}.jsonl")
     assert result["event_count"] == len(events) == len({e.event_id for e in events}) == 56
+
+
+@pytest.mark.parametrize("times,score,label", [
+    ([3, 7, 11, 22, 36, 47, 64, 78, 96], 80, "likely_human_driven_activity"),
+    ([i * .5 for i in range(1, 19)], 100, "possible_automation"),
+    ([3, 3.5, 91], 20, "inconclusive"),
+])
+def test_windows_tracker_submits_measured_coverage_and_confidence(tmp_path, monkeypatch, times, score, label):
+    from agent import runner
+    from collector import CollectorMetadata
+    from analysis.report import load_report
+
+    monitor = runner.ProductionSessionRunner(Mock(output_dir=str(tmp_path)))
+    monitor._started = True
+    monitor.session = Mock(session_id="test-run", storage_path=tmp_path / "test.jsonl")
+    monitor.manager = Mock()
+    monitor.collector = Mock(errors=[], metadata=CollectorMetadata(name="WindowsCollector"))
+    client = Mock()
+    monkeypatch.setattr(runner.AuditLedgerClient, "from_env", lambda: client)
+    monkeypatch.setattr(runner.JSONLStorage, "read_all", Mock(return_value=writes(times)))
+    result = monitor.stop()
+    report = load_report(result["report_path"])
+    sent = client.submit_session.call_args.kwargs
+    assert result["coverage"] == report["scoring"]["score"] == score
+    assert sent["heuristic_score_bps"] == score * 100
+    assert sent["ml_classification"] == label
+    assert report["ml"]["confidence"] is None
+    assert result["model_scores"] == report["ml"]["probabilities"]
+    assert "model confidence" not in result["outcome"]
+    assert sent["model_version"] == "windows-rules-1.1"
+    assert sent["ml_confidence_bps"] == 0

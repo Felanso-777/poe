@@ -9,14 +9,20 @@ unchanged; only the look and layout were reworked.
 from __future__ import annotations
 
 import colorsys
+import sys
 import tkinter as tk
 from datetime import datetime
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from tkinter import font as tkfont
 
+# VS Code's Run Python File launches this file outside its package.
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from agent.config import grant_consent, save_config
 from agent.runner import ProductionSessionRunner
+from analysis.ml import tracker_version
 
 
 # Palette (shared with the web dashboard)
@@ -225,7 +231,7 @@ class MonitoringApp:
         titles = tk.Frame(header, bg=CHALK)
         titles.pack(side="left", padx=(14, 0))
         tk.Label(titles, text="Proof of Effort", font=(HEAD, 18), bg=CHALK, fg=INK).pack(anchor="w")
-        tk.Label(titles, text="Activity monitor", font=(UI, 9), bg=CHALK, fg=MUTED).pack(anchor="w")
+        tk.Label(titles, text=f"Activity monitor · {tracker_version()}", font=(UI, 9), bg=CHALK, fg=MUTED).pack(anchor="w")
         self.pill = StatusPill(header)
         self.pill.pack(side="right")
 
@@ -256,14 +262,14 @@ class MonitoringApp:
 
     def _build_authorization_panel(self, parent) -> None:
         card, body = self._card(
-            parent, "Authorized folders", "Only the folders listed here are monitored. Nothing else is read."
+            parent, "Authorized folders", "File events use temporary IDs. File contents are never read."
         )
         card.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
         body.columnconfigure(0, weight=1)
         body.rowconfigure(0, weight=1)
 
         self.folder_list = tk.Listbox(
-            body, bg=FIELD, fg=INK, selectbackground=ACCENT, selectforeground="#ffffff", font=(UI, 9), bd=0,
+            body, height=4, bg=FIELD, fg=INK, selectbackground=ACCENT, selectforeground="#ffffff", font=(UI, 9), bd=0,
             highlightthickness=1, highlightbackground=BORDER, highlightcolor=BORDER, activestyle="none",
         )
         self.folder_list.grid(row=0, column=0, sticky="nsew", pady=(0, 12))
@@ -276,13 +282,23 @@ class MonitoringApp:
         btn_row = tk.Frame(body, bg=CARD)
         btn_row.grid(row=1, column=0, sticky="ew", pady=(0, 12))
         btn_row.columnconfigure(0, weight=1)
-        RoundedButton(btn_row, "Add folder…", self._add_folder, "outline", width=124, height=36).grid(row=0, column=0, sticky="w")
-        RoundedButton(btn_row, "Clear all", self._clear_folders, "ghost", width=96, height=36).grid(row=0, column=1, sticky="e")
+        add = RoundedButton(btn_row, "Add folder…", self._add_folder, "outline", width=124, height=36)
+        clear = RoundedButton(btn_row, "Clear all", self._clear_folders, "ghost", width=96, height=36)
+        add.grid(row=0, column=0, sticky="w")
+        clear.grid(row=0, column=1, sticky="e")
 
         self.processes_var = tk.BooleanVar(value=True)
-        ttk.Checkbutton(
-            body, text="Include process monitoring", variable=self.processes_var, style="Card.TCheckbutton"
-        ).grid(row=2, column=0, sticky="w")
+        self.device_var = tk.BooleanVar(value=False)
+        self.options = [add, clear]
+        for row, (text, variable) in enumerate([
+            ("System-wide shell and automation tool timing", self.processes_var),
+            ("Device activity across apps (10-second totals only)", self.device_var),
+        ], start=2):
+            option = ttk.Checkbutton(body, text=text, variable=variable, style="Card.TCheckbutton")
+            option.grid(row=row, column=0, sticky="w")
+            self.options.append(option)
+        tk.Label(body, text="No keys, clicks, window titles or commands are saved.", bg=CARD,
+                 fg=MUTED, font=(UI, 9)).grid(row=4, column=0, sticky="w", pady=(4, 0))
 
     def _build_status_panel(self, parent) -> None:
         card, body = self._card(parent, "Session")
@@ -297,7 +313,7 @@ class MonitoringApp:
         tk.Label(body, textvariable=self.session_var, bg=CARD, fg=MUTED, font=(MONO, 9)).grid(row=3, column=0, sticky="w")
 
         action_row = tk.Frame(body, bg=CARD)
-        action_row.grid(row=4, column=0, sticky="w", pady=(18, 18))
+        action_row.grid(row=4, column=0, sticky="w", pady=10)
         self.start_button = RoundedButton(action_row, "Start monitoring", self._start, "primary", width=170, height=42)
         self.start_button.pack(side="left")
         self.stop_button = RoundedButton(action_row, "Stop", self._stop, "danger", width=100, height=42)
@@ -308,7 +324,7 @@ class MonitoringApp:
         for i, (label, var) in enumerate(rows):
             tk.Frame(body, bg=BORDER, height=1).grid(row=5 + i * 2, column=0, sticky="ew")
             line = tk.Frame(body, bg=CARD)
-            line.grid(row=6 + i * 2, column=0, sticky="ew", pady=8)
+            line.grid(row=6 + i * 2, column=0, sticky="ew", pady=5)
             line.columnconfigure(1, weight=1)
             tk.Label(line, text=label, bg=CARD, fg=MUTED, font=(UI, 9), width=11, anchor="w").grid(row=0, column=0, sticky="nw")
             tk.Label(
@@ -376,10 +392,13 @@ class MonitoringApp:
             return
         try:
             config = grant_consent(
-                self.folders, include_processes=self.processes_var.get()
+                self.folders, include_processes=self.processes_var.get(),
+                include_device_activity=self.device_var.get(),
             )
             save_config(config)
-            self.runner = ProductionSessionRunner(config, on_status=self._write)
+            self.runner = ProductionSessionRunner(
+                config, on_status=self._write,
+            )
             session_id = self.runner.start()
         except (OSError, ValueError, RuntimeError) as exc:
             messagebox.showerror("Cannot start monitoring", str(exc))
@@ -392,9 +411,10 @@ class MonitoringApp:
         self.integrity_var.set("Blockchain: pending")
         self.start_button.configure(state=tk.DISABLED)
         self.stop_button.configure(state=tk.NORMAL)
-        self._write(
-            "Consent recorded. Only the selected folders are being monitored."
-        )
+        for option in self.options:
+            option.configure(state="disabled")
+        self._write(f"Recording selected folders. Shell timing {'on' if self.processes_var.get() else 'off'}. "
+                    f"Device totals {'on' if self.device_var.get() else 'off'}.")
 
     def _stop(self) -> None:
         if self.runner is None:
@@ -415,9 +435,17 @@ class MonitoringApp:
         self.events_var.set(str(result.get("event_count", "—")))
         status = result.get("blockchain_status", "UNKNOWN")
         self.integrity_var.set(f"Blockchain: {status}")
-        self.analysis_var.set(
-            f"Report saved | Merkle: {str(result.get('merkle_root', ''))[:16]}…"
-        )
+        device = result["device_activity_percent"]
+        detail = f"{result['coverage']:g}% write coverage"
+        if device is not None:
+            detail += f" · {device:g}% device activity"
+        estimate = result.get("ide_activity")
+        if estimate:
+            detail += f"\nIDE activity estimate (experimental) {estimate['mean_probability']:.2%}"
+        self.analysis_var.set(f"{result['outcome']}\n{detail}")
+        for option in self.options:
+            option.configure(state="normal")
+        self.device_var.set(False)
         self.start_button.configure(state=tk.NORMAL)
         self._write(
             f"Session complete. Report: {result.get('report_path', 'not available')}"

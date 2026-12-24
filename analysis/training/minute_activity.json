@@ -1,0 +1,25 @@
+{
+  "model_version": "abb-minute-1.0",
+  "source": "https://github.com/abb-iss/DeveloperInteractionLogs/tree/66ec72511c4ea55f2184b058b77d220f1769d772",
+  "features": [
+    "log_seconds",
+    "span",
+    "occupied_ten_second_bins",
+    "largest_gap",
+    "adjacent_fraction",
+    "edge_gap",
+    "gap_rms"
+  ],
+  "coefficients": [
+    0.4927914428661551,
+    -0.01341361137157308,
+    0.10913955342118413,
+    0.010504464378357121,
+    -0.025618167798148416,
+    -0.018381300875615614,
+    -0.004806675996087768
+  ],
+  "intercept": 0.5803747618631391,
+  "calibration_slope": 0.846921355466907,
+  "calibration_intercept": 0.1455741553321431
+}

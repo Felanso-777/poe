@@ -43,7 +43,7 @@ _ALLOWED_META: dict[str, frozenset[str]] = {
     EventType.PROCESS_START:   frozenset({"process_name"}),      # no args
     EventType.PROCESS_END:     frozenset({"process_name", "exit_code"}),
     EventType.SESSION_START:   frozenset(),
-    EventType.SESSION_END:     frozenset({"duration_seconds"}),
+    EventType.SESSION_END:     frozenset({"duration_seconds", "device_active_windows", "device_sampled_windows"}),
     EventType.KEYSTROKE_COUNT: frozenset({"count"}),
 }
 

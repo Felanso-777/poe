@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import queue
 import re
+import subprocess
 import sys
 import threading
 import tkinter as tk
@@ -79,6 +80,7 @@ class PoEBlockchainManager(tk.Tk):
         self.button(top, "Start stack", lambda: self.run("Starting stack", self.stack.start_all),
                     True).pack(side="right", padx=(10, 0))
         self.button(top, "Stop all", self.stop_all).pack(side="right")
+        self.button(top, "Open tracker", self.open_tracker).pack(side="right", padx=(0, 10))
 
         body = tk.Frame(self, bg=BG)
         body.pack(fill="both", expand=True, padx=28, pady=(17, 18))
@@ -157,6 +159,22 @@ class PoEBlockchainManager(tk.Tk):
               9, SLATE).pack(anchor="w", pady=(10, 0))
         self.log("Start stack checks the node, ledger and signing account before launching the dashboard.")
         self.controls()
+
+    def open_tracker(self):
+        """Use this checkout and the manager's environment, even after a rebuild."""
+        process = getattr(self, "tracker", None)
+        if process is not None and process.poll() is None:
+            self.log("Tracker already open. Switch to the Activity Monitor window.")
+            return
+        try:
+            self.tracker = subprocess.Popen(
+                [sys.executable, "-m", "agent.windows_app"],
+                cwd=Path(__file__).resolve().parents[1],
+            )
+        except OSError as exc:
+            messagebox.showerror("Cannot open tracker", str(exc))
+            return
+        self.log("Launching the project tracker. Check the model version in its header.")
 
     def clear(self):
         self.console.configure(state="normal")

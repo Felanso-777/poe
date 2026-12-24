@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import Fingerprint from "./Fingerprint";
 import Status from "./Status";
-import { formatOutcome, short, when } from "../utils/format";
+import { formatOutcome, sessionScore, short, when } from "../utils/format";
 
 /** One row in the session list; the whole row links to the details page. */
 export default function SessionCard({
@@ -9,8 +9,7 @@ export default function SessionCard({
   classification, confidence, modelVersion, featureVersion,
   synthetic = false, demo = false,
 }) {
-  const tone =
-    score == null ? "text-slate-500" : score >= 65 ? "text-emerald-700" : score >= 35 ? "text-amber-700" : "text-rose-700";
+  const metric = sessionScore(modelVersion, score);
 
   return (
     <Link to={`/sessions/${encodeURIComponent(id)}`} className="block px-5 py-4 transition hover:bg-slate-50">
@@ -29,13 +28,13 @@ export default function SessionCard({
         </div>
         <div className="flex flex-wrap items-center gap-x-8 gap-y-2 text-sm">
           <div>
-            <p className="text-xs text-slate-500">Effort score</p>
-            <p className={`font-semibold ${tone}`}>{score == null ? "—" : score}{grade ? ` (${grade})` : ""}</p>
+            <p className="text-xs text-slate-500">{metric.label}</p>
+            <p className="font-semibold text-slate-700">{metric.value}{grade ? ` (${grade})` : ""}</p>
           </div>
           <div>
-            <p className="text-xs text-slate-500">ML outcome</p>
+            <p className="text-xs text-slate-500">Activity pattern</p>
             <p className="font-medium text-slate-700">
-              {formatOutcome(classification, confidence)}
+              {formatOutcome(classification, confidence, modelVersion)}
             </p>
           </div>
           <Status state={verified} />
