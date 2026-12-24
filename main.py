@@ -111,9 +111,7 @@ def cmd_demo(_args: argparse.Namespace) -> None:
     logger.info("Session %s started - collecting for 5 s ...", sid)
     time.sleep(5)
 
-    remaining = collector.stop()
-    if remaining:
-        manager._storage.append_batch(remaining, session.storage_path)
+    collector.stop()  # the batcher's on_flush also persists the last batch
 
     manager.stop_session(sid)
     logger.info("Session stopped.")
@@ -155,9 +153,7 @@ def cmd_run(args: argparse.Namespace) -> None:
     logger.info("Session %s started - collecting for %s s ...", sid, duration)
     time.sleep(duration)
 
-    remaining = collector.stop()
-    if remaining:
-        manager._storage.append_batch(remaining, session.storage_path)
+    collector.stop()  # the batcher's on_flush also persists the last batch
 
     manager.stop_session(sid)
     logger.info("Session stopped.")

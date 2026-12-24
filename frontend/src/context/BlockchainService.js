@@ -261,15 +261,13 @@ export class BlockchainService {
       const txHash = ev.transactionHash;
 
       // Fetch full record to confirm and get submitter
-      let score = null;
-      let grade = null;
-      let verified = false;
+      let verified = null;
       let record = null;
       try {
         record = await this.getSession(sessionIdBytes);
         verified = await this.contract.verifyMerkleRoot(
           sessionIdBytes,
-          record.merkleRoot
+          merkleRoot
         );
       } catch (e) {
         // Keep the event visible even if the full record cannot be read.
@@ -283,15 +281,14 @@ export class BlockchainService {
         timestamp,
         submitter,
         txHash,
-        score,
-        grade,
-        verified: record ? verified : null,
+        verified,
         reportHash: record?.reportHash || "",
         modelVersion: record?.modelVersion || "unknown",
         featureVersion: record?.featureVersion || "unknown",
-        score: record ? Number(record.heuristicScoreBps || 0) / 100 : null,
-        classification: record?.mlClassification || "inconclusive",
-        confidence: record ? Number(record.mlConfidenceBps || 0) / 10000 : null,
+        // getSession has already converted basis points and normalized the fields.
+        score: record?.score ?? null,
+        classification: record?.classification ?? null,
+        confidence: record?.confidence ?? null,
         synthetic: Boolean(record?.synthetic),
         warnings: [],
         demo: false,
@@ -366,7 +363,7 @@ export class BlockchainService {
           merkleRoot,
           submitter,
           timestamp: Number(timestamp) * 1000,
-          txHash: event.transactionHash,
+          txHash: event.log?.transactionHash ?? event.transactionHash,
         });
       });
     });

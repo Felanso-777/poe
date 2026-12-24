@@ -31,20 +31,13 @@ export function useSessions({ live = false } = {}) {
         setError(err.message || String(err));
         setLoading(false);
       });
-    const off = live
-      ? service.onSessionRecorded((ev) =>
-          setSessions((prev) =>
-            prev.some((s) => s.sessionId === ev.sessionId)
-              ? prev
-              : [{ id: ev.sessionId, ...ev, score: null, grade: null, verified: null, demo: false }, ...prev]
-          )
-        )
-      : () => {};
+    // The event has no ML fields. Fetch complete rows through the history path.
+    const off = live ? service.onSessionRecorded(reload) : () => {};
     return () => {
       cancelled = true;
       off();
     };
-  }, [service, status, connectionError, tick, live]);
+  }, [service, status, connectionError, tick, live, reload]);
 
   return { sessions, loading, error, reload, status };
 }

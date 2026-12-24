@@ -139,9 +139,7 @@ def run_pipeline(
     logger.info("Collecting for %.1f seconds ...", duration)
     time.sleep(duration)
 
-    remaining = collector.stop()
-    if remaining:
-        _on_flush(remaining)
+    collector.stop()  # force_flush already calls _on_flush
 
     manager.stop_session(sid)
     # Read all events back from JSONL so the Merkle root includes session

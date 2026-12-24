@@ -22,7 +22,7 @@ from __future__ import annotations
 import json
 import math
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -73,7 +73,7 @@ _WEIGHTS = _BASELINE_WEIGHTS
 _BIAS = _BASELINE_BIAS
 _SCALER_MEAN: list[float] | None = None
 _SCALER_SCALE: list[float] | None = None
-MODEL_VERSION = "logistic-baseline-1.0"
+MODEL_VERSION = "logistic-baseline-1.1"
 MODEL_METADATA_VERSION = "1.0"
 TRAINING_DATA_SCHEMA_VERSION = "1.0"
 
@@ -167,6 +167,8 @@ def model_metadata() -> dict[str, Any]:
             "AI-assisted coding is not penalized.",
             "A high score/confidence confirms recorded activity; it does not verify the value of that activity.",
             "A low score may reflect a short or interrupted recording session, not low effort.",
+            "A periodic write pattern can include autosaves. It does not identify an AI tool or reduce the effort score.",
+            "Zero confidence denotes an abstention or an unscored rule. Probabilities describe the underlying classifier.",
         ],
     }
 
@@ -208,12 +210,18 @@ def predict_vector(vector, synthetic, warnings, parameters, version):
     best_index = max(range(len(probabilities)), key=probabilities.__getitem__)
     confidence = probabilities[best_index]
 
-    inconclusive = (
-        synthetic
-        or vector[17] < 0.6  # data_quality_score
-        or vector[0] < 10  # event_count
-        or confidence < 0.55
-    )
+    reasons = []
+    if synthetic:
+        reasons.append("synthetic")
+    if vector[17] < 0.6:
+        reasons.append("low_quality")
+    if vector[0] < 10:
+        reasons.append("too_few_events")
+    if confidence < 0.55:
+        reasons.append("low_confidence")
+    if LABELS[best_index] == "inconclusive":
+        reasons.append("model_inconclusive")
+    inconclusive = bool(reasons)
     classification = "inconclusive" if inconclusive else LABELS[best_index]
 
     strongest = sorted(
@@ -221,7 +229,7 @@ def predict_vector(vector, synthetic, warnings, parameters, version):
     )[:3]
     return MLResult(
         classification=classification,
-        confidence=round(0.0 if inconclusive and synthetic else confidence, 6),
+        confidence=0.0 if inconclusive else ordered[classification],
         probabilities=ordered,
         model_version=version,
         feature_version=FEATURE_SCHEMA_VERSION,
@@ -229,15 +237,31 @@ def predict_vector(vector, synthetic, warnings, parameters, version):
             "method": "weighted feature contributions with softmax probabilities",
             "top_observed_feature_indices": [index for _, index in strongest],
             "warnings": list(warnings),
+            "abstention_reasons": reasons,
+            "decision": "abstain" if inconclusive else "model",
         },
         inconclusive=inconclusive,
     )
 
 
 def predict_session(features: SessionFeatures) -> MLResult:
-    return predict_vector(
+    result = predict_vector(
         feature_vector(features), features.synthetic, features.data_quality_warnings,
         (_WEIGHTS, _BIAS, _SCALER_MEAN, _SCALER_SCALE), MODEL_VERSION,
+    )
+    if result.inconclusive or features.periodic_write_interval_seconds is None:
+        return result
+    # A timing rule is not a calibrated probability. Never attach the model's
+    # winning confidence to a different label. Keep raw probabilities auditable.
+    return replace(
+        result, classification="possible_automation", confidence=0.0,
+        explanation={
+            **result.explanation,
+            "decision": "periodic_file_writes",
+            "interval_seconds": features.periodic_write_interval_seconds,
+            "warnings": [*features.data_quality_warnings,
+                         "Regular writes to one file may include autosaves. No authorship inference."],
+        },
     )
 
 

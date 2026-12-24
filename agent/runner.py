@@ -71,9 +71,8 @@ class ProductionSessionRunner:
     def stop(self) -> dict:
         if not self._started or self.session is None or self.collector is None:
             raise RuntimeError("No production session is running.")
-        remaining = self.collector.stop()
-        if remaining:
-            self.manager._storage.append_batch(remaining, self.session.storage_path)
+        # stop() force-flushes through the same storage callback as full batches.
+        self.collector.stop()
         self.manager.stop_session(self.session.session_id)
         events = JSONLStorage().read_all(self.session.storage_path)
         root = merkle_root(events)

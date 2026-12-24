@@ -4,7 +4,7 @@ import { useBlockchain } from "../context/BlockchainContext";
 import Gate from "../components/Gate";
 import Fingerprint from "../components/Fingerprint";
 import VerificationForm from "../components/VerificationForm";
-import { when } from "../utils/format";
+import { formatOutcome, when } from "../utils/format";
 
 export default function SessionDetails() {
   const { id } = useParams();
@@ -54,7 +54,7 @@ export default function SessionDetails() {
     ["Submitter", session.submitter, true],
     ["Report hash", session.reportHash || "—", true],
     ["Model / features", `${session.modelVersion} / ${session.featureVersion}`],
-    ["ML classification", `${session.classification ?? "—"}${session.confidence != null ? ` (${Math.round(session.confidence * 100)}%)` : ""}`],
+    ["ML classification", formatOutcome(session.classification, session.confidence)],
     ["Heuristic score", session.score == null ? "—" : session.score],
     ["Data source", demo || session.synthetic ? "Simulated (demo)" : "Live (on-chain)"],
   ];
@@ -88,9 +88,15 @@ export default function SessionDetails() {
             <section className="card p-6">
               <h2 className="text-lg font-semibold">Analysis summary</h2>
               <p className="mt-2 text-sm text-slate-600">
-                The effort score and behavioural metrics come from the local Python analysis engine. Only the report hash is
-                anchored on-chain.
+                The ledger stores the report hash, model result and effort score. The full report stays on your device.
+                AI assistance does not reduce your score. Activity patterns cannot establish authorship.
               </p>
+              {session.classification === "possible_automation" && session.confidence === 0 && (
+                <p className="mt-2 text-sm text-slate-600">
+                  Repeated writes followed a regular interval. Autosave can produce this pattern.
+                  This timing rule has no confidence percentage.
+                </p>
+              )}
               <p className="note mt-4">
                 Open <code>{sessionId}-report.json</code> from the Python pipeline to see the full heuristic breakdown, grade and
                 confidence metrics.

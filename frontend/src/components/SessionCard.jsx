@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import Fingerprint from "./Fingerprint";
 import Status from "./Status";
-import { short, when } from "../utils/format";
+import { formatOutcome, short, when } from "../utils/format";
 
 /** One row in the session list; the whole row links to the details page. */
 export default function SessionCard({
@@ -35,7 +35,7 @@ export default function SessionCard({
           <div>
             <p className="text-xs text-slate-500">ML outcome</p>
             <p className="font-medium text-slate-700">
-              {classification || "—"}{confidence != null ? ` (${Math.round(confidence * 100)}%)` : ""}
+              {formatOutcome(classification, confidence)}
             </p>
           </div>
           <Status state={verified} />

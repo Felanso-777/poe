@@ -105,7 +105,6 @@ class WindowsCollector:
         self._observer = None
         self._running = False
         self._thread: Optional[threading.Thread] = None
-        self._seen_processes: dict[int, str] = {}
         self._last_events: dict[tuple[str, str], float] = {}
         self.errors: list[str] = []
         self.metadata = CollectorMetadata(
@@ -192,6 +191,7 @@ class WindowsCollector:
     def _poll_processes(self, interval: float) -> None:
         if not self._include_processes or psutil is None:
             return
+        previous = None
         while self._running:
             try:
                 current: dict[int, str] = {}
@@ -201,12 +201,15 @@ class WindowsCollector:
                     name = info.get("name")
                     if isinstance(pid, int) and isinstance(name, str):
                         current[pid] = name[:128]
-                        if pid not in self._seen_processes:
-                            self._emit(EventType.PROCESS_START, {"process_name": name[:128]})
-                for pid, name in self._seen_processes.items():
-                    if pid not in current:
-                        self._emit(EventType.PROCESS_END, {"process_name": name})
-                self._seen_processes = current
+                # The initial inventory predates consent and is not session activity.
+                if previous is not None and self._running:
+                    for pid, name in previous.items():
+                        if current.get(pid) != name:
+                            self._emit(EventType.PROCESS_END, {"process_name": name})
+                    for pid, name in current.items():
+                        if previous.get(pid) != name:
+                            self._emit(EventType.PROCESS_START, {"process_name": name})
+                previous = current
             except (psutil.Error, OSError) as exc:
                 self.errors.append(f"Process monitoring error: {exc}")
             time.sleep(interval)

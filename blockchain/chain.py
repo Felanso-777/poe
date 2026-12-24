@@ -38,6 +38,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
@@ -222,8 +223,20 @@ class AuditLedgerClient:
             ) from exc
 
         # Build contract instance
-        checksum_addr = Web3.to_checksum_address(address)
-        if not w3.eth.get_code(checksum_addr):
+        try:
+            checksum_addr = Web3.to_checksum_address(address)
+            chain_id = int(os.environ.get("POE_CHAIN_ID", "31337"))
+            account = w3.eth.account.from_key(priv_key)
+        except (ValueError, TypeError) as exc:
+            raise ConfigError("Check the contract address, chain ID and signing key in .env.") from exc
+        try:
+            actual_chain = w3.eth.chain_id
+            code = w3.eth.get_code(checksum_addr)
+        except Exception as exc:
+            raise RPCError("Node unavailable while checking the ledger. Start the local stack.") from exc
+        if actual_chain != chain_id:
+            raise ConfigError(f"Expected chain {chain_id}, connected to {actual_chain}.")
+        if not code:
             raise ConfigError(
                 f"No contract code is deployed at {checksum_addr} on {rpc_url}. "
                 "Deploy AuditLedger to this network and update POE_CONTRACT_ADDRESS."
@@ -231,13 +244,24 @@ class AuditLedgerClient:
         contract      = w3.eth.contract(address=checksum_addr, abi=abi)
 
         # Set default account from private key
-        account = w3.eth.account.from_key(priv_key)
         w3.eth.default_account = account.address
 
         client = cls(w3, contract)
         client._account  = account
-        client._chain_id = int(os.environ.get("POE_CHAIN_ID", "31337"))
+        client._chain_id = chain_id
         return client
+
+    def check_submitter(self) -> None:
+        """Read-only preflight using the same account as submit_session."""
+        try:
+            authorized = self._contract.functions.isAuthorized(self._account.address).call()
+            balance = self._w3.eth.get_balance(self._account.address)
+        except Exception as exc:
+            raise RPCError("Cannot read AuditLedger permissions or account balance.") from exc
+        if not authorized:
+            raise ConfigError("The tracker account is not authorized on this ledger.")
+        if not balance:
+            raise ConfigError("The tracker account has no funds for gas.")
 
     # ------------------------------------------------------------------
     # Write: submitSession
@@ -312,7 +336,7 @@ class AuditLedgerClient:
             tx_params = {
                 "from":     self._account.address,
                 "chainId":  self._chain_id,
-                "nonce":    self._w3.eth.get_transaction_count(self._account.address),
+                "nonce":    self._w3.eth.get_transaction_count(self._account.address, "pending"),
                 "gasPrice": self._w3.eth.gas_price,
             }
             # Metadata submissions store dynamic strings and cost more than
@@ -528,6 +552,10 @@ def _try_load_dotenv() -> None:
     """Load the repository .env so tracker and dashboard use one configuration."""
     try:
         from dotenv import load_dotenv
-        load_dotenv(dotenv_path=Path(__file__).parent.parent / ".env", override=True)
+        root = Path(__file__).resolve().parent.parent
+        if getattr(sys, "frozen", False):
+            folder = Path(sys.executable).resolve().parent
+            root = folder.parent.parent if folder.name == "dist" and folder.parent.name == "agent" else folder
+        load_dotenv(dotenv_path=root / ".env", override=True)
     except ImportError:
         pass

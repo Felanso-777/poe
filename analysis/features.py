@@ -97,6 +97,8 @@ class SessionFeatures:
     workflow_transition_count:   int             = 0
     interaction_event_count:     int             = 0
     automation_indicator_count:  int             = 0
+    # Supplemental timing evidence. The model's 19-column vector stays unchanged.
+    periodic_write_interval_seconds: Optional[float] = None
     median_gap_seconds:          Optional[float] = None
     gap_stddev_seconds:          Optional[float] = None
     data_quality_score:           float           = 0.0
@@ -162,6 +164,36 @@ def _safe_stddev(values: list[float], mean: Optional[float]) -> Optional[float]:
 # ---------------------------------------------------------------------------
 # Main extractor
 # ---------------------------------------------------------------------------
+
+def _periodic_writes(timed, file_count):
+    """Recognize a sustained, fast single-target loop, not general edit volume."""
+    if file_count < 8:
+        return None
+    writes = []
+    targets = set()
+    for stamp, event in timed:
+        if event.event_type not in (EventType.FILE_MODIFIED, EventType.FILE_CREATED):
+            continue
+        target = event.metadata.get("relative_path") or event.metadata.get("file_name")
+        if not isinstance(target, str) or not target:
+            return None
+        targets.add(target.replace("\\", "/").casefold())
+        if len(targets) > 1:
+            return None
+        if event.event_type == EventType.FILE_MODIFIED:
+            writes.append(stamp)
+    # Ignore the creation notification and session bookends. A burst from a
+    # formatter or a refactor is insufficient evidence of sustained repetition.
+    if len(writes) < 8 or (writes[-1] - writes[0]).total_seconds() < 4:
+        return None
+    intervals = [(b - a).total_seconds() for a, b in zip(writes, writes[1:])]
+    cadence = _safe_median(intervals)
+    if not 0.2 <= cadence <= 1.5:
+        return None
+    tolerance = max(0.045, cadence * 0.10)
+    regular = sum(abs(gap - cadence) <= tolerance for gap in intervals)
+    return round(cadence, 3) if regular >= 0.90 * len(intervals) else None
+
 
 def extract(events: list[PoEEvent]) -> SessionFeatures:
     """
@@ -266,7 +298,8 @@ def extract(events: list[PoEEvent]) -> SessionFeatures:
             pname = ev.metadata.get("process_name", "")
             if pname:
                 procs.add(pname)
-            if pname.lower() in {"bot", "selenium", "playwright", "autohotkey", "robot"}:
+            executable = pname.strip().casefold().removesuffix(".exe")
+            if executable in {"bot", "selenium", "playwright", "autohotkey", "robot"}:
                 automation_indicator_count += 1
         elif et == EventType.PROCESS_END:
             process_end_count += 1
@@ -299,6 +332,12 @@ def extract(events: list[PoEEvent]) -> SessionFeatures:
         if previous.event_type != current.event_type
     )
 
+    cadence = None
+    if (has_start and has_end and len(timed) == len(events)
+            and not total_keystrokes and not window_focus_count
+            and EventType.FILE_DELETED not in type_set):
+        cadence = _periodic_writes(timed, file_event_count)
+
     return SessionFeatures(
         session_id               = session_id,
         event_count              = event_count,
@@ -324,6 +363,7 @@ def extract(events: list[PoEEvent]) -> SessionFeatures:
         workflow_transition_count= workflow_transition_count,
         interaction_event_count  = interaction_event_count,
         automation_indicator_count = automation_indicator_count,
+        periodic_write_interval_seconds = cadence,
         data_quality_score       = round(max(0.0, quality), 3),
         data_quality_warnings    = warnings,
         synthetic                = any(ev.synthetic for ev in events),
